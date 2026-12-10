@@ -48,6 +48,8 @@ public class EnemyAIController : MonoBehaviour
 
     private static readonly int SpeedHash = Animator.StringToHash("Speed");
     private static readonly int AttackHash = Animator.StringToHash("Attack");
+    //private static readonly int InvestigateHash = Animator.StringToHash("Investigate");
+    private static readonly int IsInvestigatingHash = Animator.StringToHash("IsInvestigating");
 
     void Awake()
     {
@@ -115,6 +117,23 @@ public class EnemyAIController : MonoBehaviour
                 agent.isStopped = true;
                 break;
         }
+        //if (animator != null)
+        //{
+        //    if (newState == AIState.Alert)
+        //    {
+        //        animator.ResetTrigger(InvestigateHash);
+        //    }
+        //    else if (newState == AIState.Investigate)
+        //    {
+        //        animator.SetTrigger(InvestigateHash);
+        //    }
+        //    else if (newState == AIState.Patrol || newState == AIState.Chase)
+        //    {
+        //        animator.ResetTrigger(InvestigateHash);
+        //    }
+        //}
+        if (animator != null) animator.SetBool(IsInvestigatingHash, false);
+
     }
 
     // --- State Behaviors ---
@@ -157,6 +176,27 @@ public class EnemyAIController : MonoBehaviour
         }
     }
 
+    //private void UpdateInvestigate()
+    //{
+    //    if (canSeePlayer)
+    //    {
+    //        lastKnownPlayerPos = player.position;
+    //        EnterState(AIState.Chase);
+    //        return;
+    //    }
+
+    //    if (!agent.pathPending && agent.remainingDistance <= agent.stoppingDistance + 0.3f)
+    //    {
+    //        transform.Rotate(0f, 120f * Time.deltaTime, 0f);
+    //        stateTimer += Time.deltaTime;
+
+    //        if (stateTimer >= investigateDuration)
+    //        {
+    //            EnterState(AIState.Patrol);
+    //        }
+    //    }
+    //}
+
     private void UpdateInvestigate()
     {
         if (canSeePlayer)
@@ -166,9 +206,16 @@ public class EnemyAIController : MonoBehaviour
             return;
         }
 
-        if (!agent.pathPending && agent.remainingDistance <= agent.stoppingDistance + 0.3f)
+        bool arrived = !agent.pathPending &&
+                       agent.remainingDistance <= agent.stoppingDistance + 0.3f;
+
+        if (animator != null) animator.SetBool(IsInvestigatingHash, arrived);
+
+        if (arrived)
         {
-            transform.Rotate(0f, 120f * Time.deltaTime, 0f);
+            //transform.Rotate(0f, 120f * Time.deltaTime, 0f); // remove this if your clip already turns the character
+            float sweep = Mathf.Sin(stateTimer * 1.5f) * 60f * Time.deltaTime * 1.5f;
+            transform.Rotate(0f, sweep, 0f);
             stateTimer += Time.deltaTime;
 
             if (stateTimer >= investigateDuration)
@@ -177,7 +224,6 @@ public class EnemyAIController : MonoBehaviour
             }
         }
     }
-
     private void UpdateChase()
     {
         if (canSeePlayer)
