@@ -11,6 +11,11 @@ public class PlayerMovement : MonoBehaviour
     public float sprintSpeed = 7f;
     public float rotationSpeed = 10f;
 
+    [Header("Gravity")]
+    public float gravity = -20f;
+    public float groundedStickVelocity = -2f;
+    private float verticalVelocity;
+
     private CharacterController controller;
 
     private Vector2 moveInput;
@@ -30,8 +35,8 @@ public class PlayerMovement : MonoBehaviour
     public float jumpDuration = 0.8f;
 
     [Tooltip("Multiplier on move speed while in the air. 1 = same as ground speed.")]
-    [Range(0.1f, 3f)] // <--- Range updated to allow values up to 3x speed for farther jumps
-    public float jumpMoveSpeedMultiplier = 1.3f; // Default bumped slightly, change as desired
+    [Range(0.1f, 3f)]
+    public float jumpMoveSpeedMultiplier = 1.3f;
 
     [Header("Jump Wind-Up")]
     [Tooltip("Seconds at the start of the jump where the character plants/crouches before launching forward.")]
@@ -43,18 +48,16 @@ public class PlayerMovement : MonoBehaviour
     private float jumpTimer;
 
     // attack values
-    // isAttacking is set/cleared by the ComboController, which owns all attack timing.
     public bool isAttacking;
-    public ComboController combo;         // assign in the Inspector
+    public ComboController combo;
 
     // Camera
     private Transform cameraTransform;
 
-
     void Start()
     {
         animator = GetComponentInChildren<Animator>();
-        cameraTransform = Camera.main.transform;  // the Main Camera that has the Cinemachine Brain
+        cameraTransform = Camera.main.transform;
         controller = GetComponent<CharacterController>();
     }
 
@@ -65,14 +68,9 @@ public class PlayerMovement : MonoBehaviour
         playerControls.Player.SprintStart.performed += x => SprintPressed();
         playerControls.Player.SprintFinish.performed += x => SprintReleased();
 
-        // Only the press starts a jump. Releasing the key no longer ends it:
-        // the jump now ends on its own timer, so holding space can't leave you
-        // stuck in the jump pose and sliding along the ground.
         playerControls.Player.Jump.performed += x => JumpPressed();
-
         playerControls.Player.Attack.performed += x => AttackPressed();
     }
-
 
     public void OnMove(InputValue value)
     {
@@ -99,12 +97,12 @@ public class PlayerMovement : MonoBehaviour
         }
 
         // MoveX = 1 selects the jump pose in the blend tree; 0 is normal locomotion.
-        float blendTime = (isAttacking || isJumping) ? 0.1f : 0.1f;
+        float blendTime = 0.1f;
         float moveX = isJumping ? 1f : 0f;
         animator.SetFloat("MoveX", moveX, blendTime, Time.deltaTime);
 
         // Locomotion animation is held at 0 during jumps/attacks (the jump/attack pose plays instead)
-        float blend = isSprinting ? runBlend : walkBlend;    // determines current blend tree value
+        float blend = isSprinting ? runBlend : walkBlend;
         float moveY = (isJumping || isAttacking) ? 0f : moveInput.magnitude * blend;
         animator.SetFloat("MoveY", moveY, blendTime, Time.deltaTime);
 
@@ -116,30 +114,38 @@ public class PlayerMovement : MonoBehaviour
         camForward.Normalize();
         camRight.Normalize();
 
-        // W/S move toward/away from where the camera looks, A/D move left/right of it
         Vector3 direction = camForward * moveInput.y + camRight * moveInput.x;
         direction = Vector3.ClampMagnitude(direction, 1f);
 
+        // Update vertical velocity using CharacterController.isGrounded
+        if (controller != null)
+        {
+            if (controller.isGrounded && verticalVelocity < 0f)
+            {
+                verticalVelocity = groundedStickVelocity;
+            }
+            else
+            {
+                verticalVelocity += gravity * Time.deltaTime;
+            }
+        }
+
         // Movement lock: only attacks plant the character.
-        // Jumping does NOT lock movement, so you can jump forward while moving.
+        Vector3 horizontalMove = Vector3.zero;
         if (!isAttacking)
         {
             float speed = isSprinting ? sprintSpeed : walkSpeed;
             if (isJumping)
             {
-                // During the crouch/wind-up frames, hold the character in place so feet don't slide
                 if (jumpTimer < jumpWindUpDuration)
                     speed *= jumpWindUpSpeedMultiplier;
                 else
                     speed *= jumpMoveSpeedMultiplier;
             }
 
-            //transform.position += direction * speed * Time.deltaTime;
-            Vector3 move = direction * speed * Time.deltaTime;
-            if (controller != null) controller.Move(move);
-            else transform.position += move;
+            horizontalMove = direction * speed;
 
-            if (direction != Vector3.zero)  //.zero is a static field that represents the constant 0
+            if (direction != Vector3.zero)
             {
                 Quaternion targetRotation = Quaternion.LookRotation(direction);
 
@@ -150,6 +156,11 @@ public class PlayerMovement : MonoBehaviour
                 );
             }
         }
+
+        // Combine horizontal movement and downward gravity into a single Move call
+        Vector3 totalVelocity = horizontalMove + Vector3.up * verticalVelocity;
+        if (controller != null) controller.Move(totalVelocity * Time.deltaTime);
+        else transform.position += totalVelocity * Time.deltaTime;
     }
 
     private void SprintPressed()
@@ -164,26 +175,20 @@ public class PlayerMovement : MonoBehaviour
 
     private void JumpPressed()
     {
-        // Ignore presses while already jumping or mid-attack
         if (isJumping || isAttacking) return;
 
         isJumping = true;
         jumpTimer = 0f;
 
-        // Snap straight to the jump pose instead of blending slowly
         animator.SetFloat("MoveX", 1f);
         animator.SetFloat("MoveY", 0f);
-
-        // Restart the blend tree so the jump clip begins at its first frame
         animator.Play("Blend Tree", 0, 0f);
     }
 
     private void AttackPressed()
     {
-        // Don't start an attack mid-jump
         if (isJumping) return;
 
-        // The combo controller decides which hit this press means
         if (combo != null) combo.RequestAttack();
     }
 }

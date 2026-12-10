@@ -11,9 +11,9 @@ TagManager:
   - Enemy
   - Water
   - UI
-  - 
-  - 
-  - 
+  - Obstacle
+  - Ground
+  - Player
   - 
   - 
   - 
